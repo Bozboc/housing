@@ -1,0 +1,116 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
+
+type Flat = { id: string; flat_number: string; block: string | null; floor: number | null; status: "OCCUPIED" | "VACANT"; default_headcount: number | null };
+
+export default function Flats() {
+  const { active, isAdmin } = useSession();
+  const [flats, setFlats] = useState<Flat[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [f, setF] = useState({ flat_number: "", block: "", floor: "" });
+  const [bulk, setBulk] = useState({ floors: "", perFloor: "", block: "" });
+
+  const load = useCallback(async () => {
+    if (!active) return;
+    const { data } = await supabase().from("flats").select("*").eq("association_id", active.association_id).order("flat_number");
+    setFlats((data ?? []) as Flat[]);
+  }, [active]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase().from("flats").insert({
+      association_id: active!.association_id,
+      flat_number: f.flat_number,
+      block: f.block || null,
+      floor: f.floor ? Number(f.floor) : null,
+    });
+    setErr(error?.message ?? null);
+    setF({ flat_number: "", block: "", floor: "" });
+    load();
+  }
+
+  // e.g. 17 floors x 4 flats => 101..104, 201..204 ...
+  async function generate(e: React.FormEvent) {
+    e.preventDefault();
+    const floors = Number(bulk.floors), per = Number(bulk.perFloor);
+    const rows = [];
+    for (let fl = 1; fl <= floors; fl++)
+      for (let n = 1; n <= per; n++)
+        rows.push({
+          association_id: active!.association_id,
+          flat_number: `${bulk.block}${fl}${String(n).padStart(2, "0")}`,
+          block: bulk.block || null,
+          floor: fl,
+        });
+    const { error } = await supabase().from("flats").upsert(rows, { onConflict: "association_id,flat_number", ignoreDuplicates: true });
+    setErr(error?.message ?? null);
+    load();
+  }
+
+  async function update(id: string, patch: Partial<Flat>) {
+    const { error } = await supabase().from("flats").update(patch).eq("id", id);
+    setErr(error?.message ?? null);
+    load();
+  }
+
+  if (!isAdmin) return <p className="text-muted">Admins only.</p>;
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-lg font-semibold">Flat directory ({flats.length})</h1>
+      {err && <p className="text-sm text-danger">{err}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={add} className="card space-y-2">
+          <h2 className="font-medium">Add a flat</h2>
+          <input className="input" placeholder="Flat number (e.g. 1704)" required value={f.flat_number} onChange={(e) => setF({ ...f, flat_number: e.target.value })} />
+          <div className="flex gap-2">
+            <input className="input" placeholder="Block" value={f.block} onChange={(e) => setF({ ...f, block: e.target.value })} />
+            <input className="input" type="number" placeholder="Floor" value={f.floor} onChange={(e) => setF({ ...f, floor: e.target.value })} />
+          </div>
+          <button className="btn">Add</button>
+        </form>
+        <form onSubmit={generate} className="card space-y-2">
+          <h2 className="font-medium">Bulk generate</h2>
+          <div className="flex gap-2">
+            <input className="input" type="number" min={1} placeholder="Floors" required value={bulk.floors} onChange={(e) => setBulk({ ...bulk, floors: e.target.value })} />
+            <input className="input" type="number" min={1} placeholder="Flats/floor" required value={bulk.perFloor} onChange={(e) => setBulk({ ...bulk, perFloor: e.target.value })} />
+            <input className="input" placeholder="Block" value={bulk.block} onChange={(e) => setBulk({ ...bulk, block: e.target.value })} />
+          </div>
+          <button className="btn">Generate</button>
+        </form>
+      </div>
+      <div className="overflow-x-auto card p-0">
+        <table className="table">
+          <thead><tr><th>Flat</th><th>Floor</th><th>Status</th><th>Default heads</th></tr></thead>
+          <tbody>
+            {flats.map((x) => (
+              <tr key={x.id}>
+                <td>{x.flat_number}</td>
+                <td>{x.floor ?? "—"}</td>
+                <td>
+                  <select className="rounded border border-border px-1" value={x.status} onChange={(e) => update(x.id, { status: e.target.value as Flat["status"] })}>
+                    <option>OCCUPIED</option><option>VACANT</option>
+                  </select>
+                </td>
+                <td>
+                  <input
+                    className="w-16 rounded border border-border px-1"
+                    type="number" min={0} defaultValue={x.default_headcount ?? ""}
+                    onBlur={(e) => update(x.id, { default_headcount: e.target.value === "" ? null : Number(e.target.value) })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
