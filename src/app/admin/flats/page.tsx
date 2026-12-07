@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { Copy, Link2 } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
@@ -9,6 +10,9 @@ export default function Flats() {
   const { active, isAdmin } = useSession();
   const [flats, setFlats] = useState<Flat[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [inviteFor, setInviteFor] = useState<string | null>(null);
+  const [inviteType, setInviteType] = useState<"OWNER" | "TENANT">("OWNER");
+  const [link, setLink] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ flat_number: "", block: "", floor: "" });
   const [f, setF] = useState({ flat_number: "", block: "", floor: "" });
@@ -62,6 +66,12 @@ export default function Flats() {
     load();
   }
 
+  async function makeInvite(flatId: string) {
+    const { data, error } = await supabase().rpc("create_invite", { p_flat: flatId, p_role: "RESIDENT", p_type: inviteType });
+    setErr(error?.message ?? null);
+    if (data) setLink(`${window.location.origin}/join/${data}`);
+  }
+
   if (!isAdmin) return <p className="text-muted">Admins only.</p>;
 
   return (
@@ -88,6 +98,31 @@ export default function Flats() {
           <button className="btn">Generate</button>
         </form>
       </div>
+      {inviteFor && (
+        <div className="card space-y-3 !border-primary">
+          <div className="flex items-center justify-between">
+            <b className="font-semibold">Invite to flat {flats.find((x) => x.id === inviteFor)?.flat_number}</b>
+            <button className="text-sm text-muted" onClick={() => { setInviteFor(null); setLink(null); }}>Close</button>
+          </div>
+          <div className="flex rounded-xl bg-slate-200 p-1 sm:max-w-xs">
+            {(["OWNER", "TENANT"] as const).map((t) => (
+              <button type="button" key={t} onClick={() => { setInviteType(t); setLink(null); }}
+                className={`flex-1 rounded-lg py-1.5 text-sm ${inviteType === t ? "bg-white font-medium shadow-sm" : "text-muted"}`}>{t === "OWNER" ? "Owner" : "Tenant"}</button>
+            ))}
+          </div>
+          {!link ? (
+            <button className="btn btn-sm" onClick={() => makeInvite(inviteFor)}>Create invite link</button>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input readOnly className="input !text-xs" value={link} onFocus={(e) => e.target.select()} />
+                <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(link)}><Copy size={14} /> Copy</button>
+              </div>
+              <p className="text-xs text-muted">Send this on WhatsApp. One person, valid 14 days. Joining is instant, no approval needed.</p>
+            </div>
+          )}
+        </div>
+      )}
       <div className="overflow-x-auto card p-0">
         <table className="table">
           <thead><tr><th>Flat</th><th>Block</th><th>Floor</th><th>Status</th><th>Default heads</th><th /></tr></thead>
@@ -125,7 +160,8 @@ export default function Flats() {
                       onBlur={(e) => update(x.id, { default_headcount: e.target.value === "" ? null : Number(e.target.value) })}
                     />
                   </td>
-                  <td>
+                  <td className="space-x-3 whitespace-nowrap">
+                    <button className="text-sm font-medium text-primary" onClick={() => { setInviteFor(inviteFor === x.id ? null : x.id); setLink(null); }}><Link2 size={13} className="mr-1 inline" />Invite</button>
                     <button className="text-sm font-medium text-primary" onClick={() => { setEditId(x.id); setDraft({ flat_number: x.flat_number, block: x.block ?? "", floor: x.floor?.toString() ?? "" }); }}>Edit</button>
                   </td>
                 </tr>

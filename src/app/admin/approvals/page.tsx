@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { Copy } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
@@ -13,6 +14,8 @@ type Row = {
   flats: { flat_number: string } | null;
 };
 
+type Invite = { id: string; token: string; role: string; resident_type: string | null; expires_at: string; used_at: string | null; revoked: boolean; flats: { flat_number: string } | null };
+
 const initials = (n?: string | null) => (n ?? "?").split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 const ago = (d: string) => {
   const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
@@ -23,6 +26,8 @@ export default function Approvals() {
   const { active, isAdmin } = useSession();
   const [rows, setRows] = useState<Row[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [newLink, setNewLink] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!active) return;
@@ -32,7 +37,23 @@ export default function Approvals() {
       .eq("association_id", active.association_id)
       .order("created_at", { ascending: false });
     setRows((data ?? []) as unknown as Row[]);
+    const inv = await supabase().from("invites").select("id,token,role,resident_type,expires_at,used_at,revoked,flats(flat_number)")
+      .eq("association_id", active.association_id).eq("revoked", false).is("used_at", null).gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false });
+    setInvites((inv.data ?? []) as unknown as Invite[]);
   }, [active]);
+
+  async function inviteCaretaker() {
+    const { data, error } = await supabase().rpc("create_invite", { p_flat: null, p_role: "CARETAKER", p_type: null });
+    setErr(error?.message ?? null);
+    if (data) setNewLink(`${window.location.origin}/join/${data}`);
+    load();
+  }
+  async function cancelInvite(id: string) {
+    const { error } = await supabase().from("invites").update({ revoked: true }).eq("id", id);
+    setErr(error?.message ?? null);
+    load();
+  }
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -70,6 +91,30 @@ export default function Approvals() {
               <button className="btn btn-ghost btn-sm" onClick={() => review(r.id, "REJECTED")}>Reject</button>
               <button className="btn btn-sm" onClick={() => review(r.id, "ACTIVE")}>Approve</button>
             </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between pt-2">
+        <h2 className="font-semibold">Open invites</h2>
+        <button className="btn btn-ghost btn-sm" onClick={inviteCaretaker}>Invite caretaker</button>
+      </div>
+      {newLink && (
+        <div className="card flex gap-2 !border-primary">
+          <input readOnly className="input !text-xs" value={newLink} onFocus={(e) => e.target.select()} />
+          <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(newLink)}><Copy size={14} /> Copy</button>
+        </div>
+      )}
+      <div className="card !py-1">
+        {invites.length === 0 && <p className="py-3 text-sm text-muted">No open invites. Create one from the Flats page.</p>}
+        {invites.map((i) => (
+          <div key={i.id} className="row">
+            <span className="text-sm">{i.role === "CARETAKER" ? "Caretaker" : `Flat ${i.flats?.flat_number} · ${i.resident_type === "TENANT" ? "Tenant" : "Owner"}`}
+              <span className="block text-xs text-muted">expires {new Date(i.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></span>
+            <span className="flex gap-3 text-sm">
+              <button className="font-medium text-primary" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/join/${i.token}`)}>Copy link</button>
+              <button className="text-danger" onClick={() => cancelInvite(i.id)}>Cancel</button>
+            </span>
           </div>
         ))}
       </div>

@@ -20,7 +20,10 @@ export default function LoginPage() {
     if (mode === "login") {
       const { error } = await sb.auth.signInWithPassword({ email: form.email, password: form.password });
       if (error) setMsg(error.message);
-      else router.replace("/dashboard");
+      else {
+        const pending = localStorage.getItem("pending_invite");
+        router.replace(pending ? `/join/${pending}` : "/dashboard");
+      }
     } else {
       const { data, error } = await sb.auth.signUp({
         email: form.email,
@@ -61,7 +64,7 @@ export default function LoginPage() {
             </>
           )}
           <h1 className="text-2xl font-semibold">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
-          <p className="mb-2 text-muted">{mode === "login" ? "Log in to your society" : "Takes under a minute."}</p>
+          <p className="mb-2 text-muted">{mode === "login" ? "Log in to your society" : "For society admins. Residents join through an invite link from their admin."}</p>
 
           {mode === "signup" && (
             <>
@@ -81,9 +84,9 @@ export default function LoginPage() {
             {mode === "login" ? "Log in" : "Continue"} {mode === "signup" && <ArrowRight size={16} />}
           </button>
           <p className="mt-4 text-center text-sm text-muted">
-            {mode === "login" ? "New resident? " : "Have an account? "}
+            {mode === "login" ? "Setting up a society? " : "Have an account? "}
             <button type="button" className="font-medium text-primary" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setMsg(null); }}>
-              {mode === "login" ? "Create an account" : "Log in"}
+              {mode === "login" ? "Register it" : "Log in"}
             </button>
           </p>
         </form>
