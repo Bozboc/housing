@@ -9,6 +9,8 @@ export default function Flats() {
   const { active, isAdmin } = useSession();
   const [flats, setFlats] = useState<Flat[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ flat_number: "", block: "", floor: "" });
   const [f, setF] = useState({ flat_number: "", block: "", floor: "" });
   const [bulk, setBulk] = useState({ floors: "", perFloor: "", block: "" });
 
@@ -88,26 +90,47 @@ export default function Flats() {
       </div>
       <div className="overflow-x-auto card p-0">
         <table className="table">
-          <thead><tr><th>Flat</th><th>Floor</th><th>Status</th><th>Default heads</th></tr></thead>
+          <thead><tr><th>Flat</th><th>Block</th><th>Floor</th><th>Status</th><th>Default heads</th><th /></tr></thead>
           <tbody>
-            {flats.map((x) => (
-              <tr key={x.id}>
-                <td>{x.flat_number}</td>
-                <td>{x.floor ?? "—"}</td>
-                <td>
-                  <select className="rounded border border-border px-1" value={x.status} onChange={(e) => update(x.id, { status: e.target.value as Flat["status"] })}>
-                    <option>OCCUPIED</option><option>VACANT</option>
-                  </select>
-                </td>
-                <td>
-                  <input
-                    className="w-16 rounded border border-border px-1"
-                    type="number" min={0} defaultValue={x.default_headcount ?? ""}
-                    onBlur={(e) => update(x.id, { default_headcount: e.target.value === "" ? null : Number(e.target.value) })}
-                  />
-                </td>
-              </tr>
-            ))}
+            {flats.map((x) =>
+              editId === x.id ? (
+                <tr key={x.id} className="bg-soft">
+                  <td><input className="w-24 rounded border border-border px-2 py-1" value={draft.flat_number} onChange={(e) => setDraft({ ...draft, flat_number: e.target.value })} /></td>
+                  <td><input className="w-20 rounded border border-border px-2 py-1" value={draft.block} onChange={(e) => setDraft({ ...draft, block: e.target.value })} /></td>
+                  <td><input className="w-16 rounded border border-border px-2 py-1" type="number" value={draft.floor} onChange={(e) => setDraft({ ...draft, floor: e.target.value })} /></td>
+                  <td colSpan={2} className="text-xs text-muted">Changing the number won&apos;t affect past bills.</td>
+                  <td className="space-x-2">
+                    <button className="btn btn-sm" onClick={async () => {
+                      if (!draft.flat_number.trim()) return setErr("Flat number can't be empty.");
+                      await update(x.id, { flat_number: draft.flat_number.trim(), block: draft.block.trim() || null, floor: draft.floor === "" ? null : Number(draft.floor) });
+                      setEditId(null);
+                    }}>Save</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setEditId(null)}>Cancel</button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={x.id}>
+                  <td className="font-medium">{x.flat_number}</td>
+                  <td>{x.block ?? "—"}</td>
+                  <td>{x.floor ?? "—"}</td>
+                  <td>
+                    <select className="rounded border border-border px-1 py-0.5" value={x.status} onChange={(e) => update(x.id, { status: e.target.value as Flat["status"] })}>
+                      <option>OCCUPIED</option><option>VACANT</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      className="w-16 rounded border border-border px-1 py-0.5"
+                      type="number" min={0} defaultValue={x.default_headcount ?? ""}
+                      onBlur={(e) => update(x.id, { default_headcount: e.target.value === "" ? null : Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <button className="text-sm font-medium text-primary" onClick={() => { setEditId(x.id); setDraft({ flat_number: x.flat_number, block: x.block ?? "", floor: x.floor?.toString() ?? "" }); }}>Edit</button>
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
