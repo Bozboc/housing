@@ -1,9 +1,15 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { useSession } from "@/lib/session";
 
 export default function Dashboard() {
-  const { active, memberships } = useSession();
+  const { active, memberships, isStaff } = useSession();
+  const router = useRouter();
+  useEffect(() => {
+    if (isStaff) router.replace("/admin");
+  }, [isStaff, router]);
   const pending = memberships.filter((m) => m.status === "PENDING_APPROVAL");
 
   if (!active) {

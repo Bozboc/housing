@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/lib/session";
 import { inr, supabase } from "@/lib/supabase";
@@ -9,6 +10,7 @@ type Week = { id: string; week_number: number; net_total_cost: number | null; co
 
 export default function Statements() {
   const { active, isAdmin } = useSession();
+  const base = usePathname().startsWith("/admin") ? "/admin" : "";
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [locked, setLocked] = useState<Week[]>([]);
   const [sel, setSel] = useState<string[]>([]);
@@ -61,7 +63,7 @@ export default function Statements() {
         </form>
       )}
       {cycles.map((c) => (
-        <Link key={c.id} href={`/statements/${c.id}`} className="card block hover:border-primary">
+        <Link key={c.id} href={`${base}/statements/${c.id}`} className="card block hover:border-primary">
           <div className="font-medium">{c.label}</div>
           <div className="text-xs text-muted">Published {new Date(c.published_at).toLocaleDateString()}</div>
         </Link>

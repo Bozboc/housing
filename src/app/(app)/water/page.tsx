@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/lib/session";
 import { inr, supabase } from "@/lib/supabase";
@@ -13,6 +14,7 @@ const badge = { OPEN: "badge-warn", LOCKED: "", BILLED: "badge-ok" } as const;
 
 export default function Water() {
   const { active, isStaff } = useSession();
+  const base = usePathname().startsWith("/admin") ? "/admin" : "";
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [start, setStart] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function Water() {
       )}
       {weeks.length === 0 && <p className="text-sm text-muted">No weeks yet.</p>}
       {weeks.map((w) => (
-        <Link key={w.id} href={`/water/${w.id}`} className="card flex items-center justify-between hover:border-primary">
+        <Link key={w.id} href={`${base}/water/${w.id}`} className="card flex items-center justify-between hover:border-primary">
           <div>
             <div className="font-medium">Week {w.week_number}</div>
             <div className="text-xs text-muted">{w.start_date} → {w.end_date}</div>

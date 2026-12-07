@@ -39,7 +39,7 @@ export default function OnboardingPage() {
     e.preventDefault();
     const { error } = await supabase().rpc("create_association", { p_name: name, p_address: address || null });
     if (error) setMsg(error.message);
-    else router.replace("/flats");
+    else router.replace("/admin/flats");
   }
 
   return (
