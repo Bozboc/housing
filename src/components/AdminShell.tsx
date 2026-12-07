@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { Building, Building2, Droplets, LayoutDashboard, LogOut, Receipt, ToggleRight, UserCheck } from "lucide-react";
+import { Building, Building2, Droplets, LayoutDashboard, LogOut, Receipt, ToggleRight, UserCheck, UserRound } from "lucide-react";
 import { SessionProvider, useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
@@ -25,7 +25,8 @@ function Guarded({ children }: { children: ReactNode }) {
     { href: "/admin/statements", label: "Bills", icon: Receipt, show: water },
     { href: "/admin/approvals", label: "Approvals", icon: UserCheck, show: isAdmin },
     { href: "/admin/flats", label: "Flats", icon: Building, show: isAdmin },
-    { href: "/admin/settings", label: "Modules", icon: ToggleRight, show: isAdmin },
+    { href: "/admin/settings", label: "Settings", icon: ToggleRight, show: isAdmin },
+    { href: "/admin/profile", label: "Profile", icon: UserRound, show: true },
   ].filter((l) => l.show);
 
   const logout = async () => {
