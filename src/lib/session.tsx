@@ -16,6 +16,8 @@ export type Membership = {
 
 type Ctx = {
   userId: string;
+  fullName: string;
+  email: string;
   memberships: Membership[];
   active: Membership | null; // the ACTIVE membership in use
   isAdmin: boolean;
@@ -31,7 +33,7 @@ const rank = { ADMIN: 3, CARETAKER: 2, RESIDENT: 1 } as const;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [state, setState] = useState<{ userId: string; memberships: Membership[] } | null>(null);
+  const [state, setState] = useState<{ userId: string; fullName: string; email: string; memberships: Membership[] } | null>(null);
 
   const refresh = useCallback(async () => {
     const sb = supabase();
@@ -44,7 +46,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .from("memberships")
       .select("*, associations(id,name,enabled_modules), flats(flat_number)")
       .eq("user_id", data.user.id);
-    setState({ userId: data.user.id, memberships: (ms ?? []) as unknown as Membership[] });
+    const { data: pr } = await sb.from("profiles").select("full_name").eq("id", data.user.id).maybeSingle();
+    setState({ userId: data.user.id, fullName: pr?.full_name ?? "", email: data.user.email ?? "", memberships: (ms ?? []) as unknown as Membership[] });
   }, [router]);
 
   useEffect(() => {
@@ -59,6 +62,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const sameAssoc = activeList.filter((m) => m.association_id === active?.association_id);
   const value: Ctx = {
     userId: state.userId,
+    fullName: state.fullName,
+    email: state.email,
     memberships: state.memberships,
     active,
     isAdmin: sameAssoc.some((m) => m.role === "ADMIN"),

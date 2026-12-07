@@ -1,5 +1,6 @@
 "use client";
 import { use, useCallback, useEffect, useState } from "react";
+import { Lock, LockOpen, Plus, X } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { inr, supabase } from "@/lib/supabase";
 
@@ -11,6 +12,8 @@ type Week = {
 type Tanker = { id: string; delivery_date: string; amount: number; vendor_name: string | null; invoice_number: string | null };
 type HC = { id: string; flat_id: string; count: number | null; updated_at: string; flats: { flat_number: string } | null };
 
+const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
 export default function WeekPage({ params }: { params: Promise<{ weekId: string }> }) {
   const { weekId } = use(params);
   const { isAdmin, isStaff } = useSession();
@@ -18,6 +21,7 @@ export default function WeekPage({ params }: { params: Promise<{ weekId: string 
   const [tankers, setTankers] = useState<Tanker[]>([]);
   const [hcs, setHcs] = useState<HC[]>([]);
   const [onlyBlank, setOnlyBlank] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [t, setT] = useState({ delivery_date: "", amount: "", vendor_name: "", invoice_number: "" });
@@ -58,11 +62,12 @@ export default function WeekPage({ params }: { params: Promise<{ weekId: string 
       vendor_name: t.vendor_name || null, invoice_number: t.invoice_number || null,
     }));
     setT({ delivery_date: "", amount: "", vendor_name: "", invoice_number: "" });
+    setAdding(false);
   }
 
   async function lock() {
-    const unreported = hcs.filter((h) => h.count === null).length;
-    if (unreported > 0 && !confirm(`${unreported} flat(s) are still unreported and will be billed as 0. Lock anyway?`)) return;
+    const blank = hcs.filter((h) => h.count === null).length;
+    if (blank > 0 && !confirm(`${blank} flat(s) are still unreported and will be billed as 0. Lock anyway?`)) return;
     const { error } = await supabase().rpc("lock_week", { p_week: weekId });
     setErr(error?.message ?? null);
     setNote(error ? null : "Week locked.");
@@ -73,96 +78,101 @@ export default function WeekPage({ params }: { params: Promise<{ weekId: string 
   const open = week.status === "OPEN";
   const unreported = hcs.filter((h) => h.count === null).length;
   const shown = onlyBlank ? hcs.filter((h) => h.count === null) : hcs;
+
+  // Live estimate while OPEN (server recomputes the real numbers on lock)
   const gross = tankers.reduce((s, x) => s + Number(x.amount), 0);
+  const heads = hcs.reduce((s, h) => s + (h.count ?? 0), 0);
+  const adjusted = gross - Number(week.prev_balance);
+  const estNet = adjusted > 0 ? Math.ceil(adjusted) : 0;
+  const estRate = heads > 0 && estNet > 0 ? Math.ceil((estNet / heads) * 100) / 100 : 0;
+
+  const summary = open
+    ? [["Gross", inr(gross)], ["Previous balance", inr(week.prev_balance)], ["Net (rounded up)", inr(estNet)], ["Total heads", String(heads)], ["Per head", inr(estRate)]]
+    : [["Gross", inr(week.gross_cost)], ["Previous balance", inr(week.prev_balance)], ["Net (rounded up)", inr(week.net_total_cost)], ["Total heads", String(week.total_headcount)], ["Per head", inr(week.cost_per_head)], ["Carry-forward", inr(week.carry_forward_balance)]];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-semibold">Week {week.week_number}</h1>
-          <p className="text-xs text-muted">{week.start_date} → {week.end_date}</p>
-        </div>
-        <span className={`badge ${open ? "badge-warn" : week.status === "BILLED" ? "badge-ok" : ""}`}>{week.status}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-xl font-semibold">Week {week.week_number}</h1>
+        <span className="text-muted">{fmt(week.start_date)} – {fmt(week.end_date)}</span>
+        <span className={`badge ${open ? "badge-warn" : week.status === "BILLED" ? "badge-ok" : ""}`}>{open ? "Open" : week.status === "LOCKED" ? "Locked" : "Billed"}</span>
       </div>
-      {err && <p className="card text-sm text-danger">{err}</p>}
-      {note && <p className="card text-sm text-ok">{note}</p>}
+      {err && <p className="card !border-red-200 !bg-red-50 text-sm text-danger">{err}</p>}
+      {note && <p className="card !border-green-200 !bg-green-50 text-sm text-ok">{note}</p>}
 
-      {!open && (
-        <div className="card grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          <div>Gross tanker cost<b className="block">{inr(week.gross_cost)}</b></div>
-          <div>Previous balance<b className="block">{inr(week.prev_balance)}</b></div>
-          <div>Net total (rounded up)<b className="block">{inr(week.net_total_cost)}</b></div>
-          <div>Total headcount<b className="block">{week.total_headcount}</b></div>
-          <div>Cost per head<b className="block">{inr(week.cost_per_head)}</b></div>
-          <div>Carry-forward<b className="block">{inr(week.carry_forward_balance)}</b></div>
-        </div>
-      )}
-
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Tanker deliveries <span className="font-normal text-muted">· total {inr(gross)}</span></h2>
-        {tankers.length === 0 && <p className="text-sm text-muted">No tankers logged.</p>}
-        {tankers.map((x) => (
-          <div key={x.id} className="flex items-center justify-between border-b border-border pb-2 text-sm">
-            <span>{x.delivery_date} {x.vendor_name && `· ${x.vendor_name}`} {x.invoice_number && `· #${x.invoice_number}`}</span>
-            <span className="flex items-center gap-3">
-              <b>{inr(x.amount)}</b>
-              {isStaff && open && <button className="text-danger" onClick={() => run(supabase().from("tanker_entries").delete().eq("id", x.id))}>✕</button>}
-            </span>
-          </div>
-        ))}
-        {isStaff && open && (
-          <form onSubmit={addTanker} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <input className="input" type="date" required value={t.delivery_date} onChange={(e) => setT({ ...t, delivery_date: e.target.value })} />
-            <input className="input" type="number" step="0.01" min="0" placeholder="Cost" required value={t.amount} onChange={(e) => setT({ ...t, amount: e.target.value })} />
-            <input className="input" placeholder="Vendor" value={t.vendor_name} onChange={(e) => setT({ ...t, vendor_name: e.target.value })} />
-            <input className="input" placeholder="Invoice #" value={t.invoice_number} onChange={(e) => setT({ ...t, invoice_number: e.target.value })} />
-            <button className="btn">Add</button>
-          </form>
-        )}
-      </section>
-
-      <section className="card space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Headcount {isStaff && <span className="font-normal text-muted">· {unreported} unreported</span>}</h2>
-          {isStaff && open && (
-            <div className="flex flex-wrap gap-2">
-              <label className="flex items-center gap-1 text-sm">
-                <input type="checkbox" checked={onlyBlank} onChange={(e) => setOnlyBlank(e.target.checked)} /> Unreported only
-              </label>
-              <button className="btn btn-ghost" onClick={async () => {
-                const { data, error } = await supabase().rpc("copy_previous_week", { p_week: weekId });
-                setErr(error?.message ?? null);
-                setNote(error ? null : `Copied ${data} flat(s) from previous week.`);
-                load();
-              }}>Copy previous week</button>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="space-y-4">
+          <section className="card">
+            <div className="flex items-center justify-between">
+              <b className="font-semibold">Tankers</b>
+              {isStaff && open && <button className="btn btn-ghost btn-sm" onClick={() => setAdding(!adding)}><Plus size={14} /> Add</button>}
             </div>
-          )}
-        </div>
-        <p className="text-xs text-muted">Leave blank = unreported. Enter 0 if the flat is away or vacant.</p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((h) => (
-            <label key={h.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-              <span>
-                <b>Flat {h.flats?.flat_number}</b>
-                {h.count === null && <span className="badge badge-warn ml-2">Unreported</span>}
-              </span>
-              <input
-                className="w-20 rounded border border-border px-2 py-1 text-right"
-                type="number" min={0} inputMode="numeric" disabled={!open}
-                defaultValue={h.count ?? ""} key={`${h.id}-${h.count}`}
-                onBlur={(e) => (e.target.value === (h.count?.toString() ?? "") ? null : saveCount(h.id, e.target.value))}
-              />
-            </label>
-          ))}
-        </div>
-      </section>
+            {tankers.length === 0 && <p className="py-2 text-sm text-muted">No tankers logged yet.</p>}
+            {tankers.map((x) => (
+              <div key={x.id} className="row text-sm">
+                <span>{fmt(x.delivery_date)}{x.vendor_name && ` · ${x.vendor_name}`}{x.invoice_number && <span className="text-muted"> · #{x.invoice_number}</span>}</span>
+                <span className="flex items-center gap-3">
+                  <b className="font-medium">{inr(x.amount)}</b>
+                  {isStaff && open && <button aria-label="Remove tanker" className="text-muted hover:text-danger" onClick={() => run(supabase().from("tanker_entries").delete().eq("id", x.id))}><X size={15} /></button>}
+                </span>
+              </div>
+            ))}
+            {isStaff && open && adding && (
+              <form onSubmit={addTanker} className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-4">
+                <input className="input" type="date" required value={t.delivery_date} onChange={(e) => setT({ ...t, delivery_date: e.target.value })} />
+                <input className="input" type="number" step="0.01" min="0" placeholder="Cost (₹)" required value={t.amount} onChange={(e) => setT({ ...t, amount: e.target.value })} />
+                <input className="input" placeholder="Vendor" value={t.vendor_name} onChange={(e) => setT({ ...t, vendor_name: e.target.value })} />
+                <input className="input" placeholder="Invoice #" value={t.invoice_number} onChange={(e) => setT({ ...t, invoice_number: e.target.value })} />
+                <button className="btn col-span-2 sm:col-span-4">Save tanker</button>
+              </form>
+            )}
+          </section>
 
-      {isAdmin && (
-        <div className="flex gap-2">
-          {open && <button className="btn" onClick={lock}>Lock week &amp; calculate</button>}
-          {!open && <button className="btn btn-ghost" onClick={() => confirm("Unlock this week? This is audit-logged.") && run(supabase().rpc("unlock_week", { p_week: weekId }), "Week unlocked.")}>Unlock</button>}
+          <section className="card">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <b className="font-semibold">Headcount {isStaff && unreported > 0 && <span className="badge badge-warn ml-1">{unreported} unreported</span>}</b>
+              {isStaff && open && (
+                <div className="flex gap-2">
+                  <button className={`btn btn-sm ${onlyBlank ? "" : "btn-ghost"}`} onClick={() => setOnlyBlank(!onlyBlank)}>Unreported only</button>
+                  <button className="btn btn-ghost btn-sm" onClick={async () => {
+                    const { data, error } = await supabase().rpc("copy_previous_week", { p_week: weekId });
+                    setErr(error?.message ?? null);
+                    setNote(error ? null : `Copied ${data} flat(s) from the previous week.`);
+                    load();
+                  }}>Copy last week</button>
+                </div>
+              )}
+            </div>
+            <p className="mb-3 text-xs text-muted">Blank means unreported. Enter 0 if the flat is away or vacant.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {shown.map((h) => (
+                <label key={h.id} className={`chip ${h.count === null ? "unreported" : ""}`}>
+                  <b className="text-sm font-medium">{h.flats?.flat_number}</b>
+                  <input
+                    className="w-14 rounded-md border border-border px-1.5 py-1 text-right text-sm"
+                    type="number" min={0} inputMode="numeric" placeholder="—" disabled={!open}
+                    defaultValue={h.count ?? ""} key={`${h.id}-${h.count}`}
+                    onBlur={(e) => (e.target.value === (h.count?.toString() ?? "") ? null : saveCount(h.id, e.target.value))}
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
         </div>
-      )}
+
+        <aside className="card h-fit lg:sticky lg:top-4">
+          <p className="text-xs text-muted">{open ? "Live preview" : "Frozen calculation"}</p>
+          {summary.map(([k, v]) => (
+            <div key={k} className="row text-sm"><span className="text-muted">{k}</span><b className="font-medium">{v}</b></div>
+          ))}
+          {isAdmin && open && <button className="btn mt-3 w-full" onClick={lock}><Lock size={15} /> Lock week</button>}
+          {isAdmin && !open && (
+            <button className="btn btn-ghost mt-3 w-full" onClick={() => confirm("Unlock this week? This is audit-logged.") && run(supabase().rpc("unlock_week", { p_week: weekId }), "Week unlocked.")}>
+              <LockOpen size={15} /> Unlock
+            </button>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

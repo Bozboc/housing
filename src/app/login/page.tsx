@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Building2, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
@@ -34,25 +35,59 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-sm p-6 pt-16">
-      <h1 className="text-2xl font-bold text-primary">My Housing</h1>
-      <p className="mb-6 text-sm text-muted">Society management and water billing</p>
-      <form onSubmit={submit} className="card space-y-3">
-        <h2 className="font-semibold">{mode === "login" ? "Log in" : "Create account"}</h2>
-        {mode === "signup" && (
-          <>
-            <input className="input" placeholder="Full name" required value={form.full_name} onChange={set("full_name")} />
-            <input className="input" placeholder="Phone" value={form.phone} onChange={set("phone")} />
-          </>
-        )}
-        <input className="input" type="email" placeholder="Email" required value={form.email} onChange={set("email")} />
-        <input className="input" type="password" placeholder="Password (min 6)" minLength={6} required value={form.password} onChange={set("password")} />
-        {msg && <p className="text-sm text-danger">{msg}</p>}
-        <button className="btn w-full" disabled={busy}>{mode === "login" ? "Log in" : "Sign up"}</button>
-        <button type="button" className="w-full text-sm text-primary" onClick={() => setMode(mode === "login" ? "signup" : "login")}>
-          {mode === "login" ? "New resident? Create an account" : "Have an account? Log in"}
-        </button>
-      </form>
+    <main className="grid min-h-screen md:grid-cols-2">
+      <section className="hidden flex-col justify-between bg-primary p-10 text-teal-50 md:flex">
+        <div className="flex items-center gap-2 text-lg font-semibold text-white">
+          <Building2 size={22} /> My Housing
+        </div>
+        <div>
+          <h2 className="text-3xl font-semibold leading-tight text-white">Water bills that add up, every week.</h2>
+          <ul className="mt-6 space-y-3 text-teal-100">
+            {["Residents enter headcount in seconds", "Rounding and carry-forward handled for you", "Every rupee traced to a tanker bill"].map((t) => (
+              <li key={t} className="flex items-center gap-2"><Check size={16} /> {t}</li>
+            ))}
+          </ul>
+        </div>
+        <p className="text-sm text-teal-200">Built for apartment societies</p>
+      </section>
+
+      <section className="flex items-center justify-center bg-white p-6">
+        <form onSubmit={submit} className="w-full max-w-sm">
+          <div className="mb-6 flex items-center gap-2 font-semibold text-primary md:hidden"><Building2 size={20} /> My Housing</div>
+          {mode === "signup" && (
+            <>
+              <p className="text-xs text-muted">Step 1 of 2</p>
+              <div className="my-2 flex gap-1"><div className="bar flex-1"><i style={{ width: "100%" }} /></div><div className="bar flex-1" /></div>
+            </>
+          )}
+          <h1 className="text-2xl font-semibold">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
+          <p className="mb-2 text-muted">{mode === "login" ? "Log in to your society" : "Takes under a minute."}</p>
+
+          {mode === "signup" && (
+            <>
+              <label className="label">Full name</label>
+              <input className="input" required placeholder="Asha Menon" value={form.full_name} onChange={set("full_name")} />
+              <label className="label">Phone</label>
+              <input className="input" placeholder="98765 43210" inputMode="tel" value={form.phone} onChange={set("phone")} />
+            </>
+          )}
+          <label className="label">Email</label>
+          <input className="input" type="email" required placeholder="name@example.com" value={form.email} onChange={set("email")} />
+          <label className="label">Password</label>
+          <input className="input" type="password" required minLength={6} placeholder="At least 6 characters" value={form.password} onChange={set("password")} />
+
+          {msg && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-danger">{msg}</p>}
+          <button className="btn mt-5 w-full" disabled={busy}>
+            {mode === "login" ? "Log in" : "Continue"} {mode === "signup" && <ArrowRight size={16} />}
+          </button>
+          <p className="mt-4 text-center text-sm text-muted">
+            {mode === "login" ? "New resident? " : "Have an account? "}
+            <button type="button" className="font-medium text-primary" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setMsg(null); }}>
+              {mode === "login" ? "Create an account" : "Log in"}
+            </button>
+          </p>
+        </form>
+      </section>
     </main>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Building, CircleCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type Opt = { id: string; name?: string; flat_number?: string };
@@ -12,7 +13,7 @@ export default function OnboardingPage() {
   const [flats, setFlats] = useState<Opt[]>([]);
   const [assoc, setAssoc] = useState("");
   const [flat, setFlat] = useState("");
-  const [type, setType] = useState("OWNER");
+  const [type, setType] = useState<"OWNER" | "TENANT">("OWNER");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -25,11 +26,12 @@ export default function OnboardingPage() {
     setAssoc(id);
     setFlat("");
     const { data } = await supabase().rpc("list_flats", { p_assoc: id });
-    setFlats((data as Opt[]) ?? []);
+    setFlats(((data as Opt[]) ?? []).sort((a, b) => (a.flat_number ?? "").localeCompare(b.flat_number ?? "", undefined, { numeric: true })));
   }
 
   async function join(e: React.FormEvent) {
     e.preventDefault();
+    if (!flat) return setMsg("Pick your flat first.");
     const { error } = await supabase().rpc("request_flat_access", { p_flat: flat, p_type: type });
     if (error) setMsg(error.message);
     else router.replace("/dashboard");
@@ -43,37 +45,70 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md space-y-4 p-6">
-      <h1 className="text-xl font-bold">Welcome</h1>
-      <div className="flex gap-2">
-        <button className={`btn ${tab === "join" ? "" : "btn-ghost"}`} onClick={() => setTab("join")}>Join my flat</button>
-        <button className={`btn ${tab === "create" ? "" : "btn-ghost"}`} onClick={() => setTab("create")}>Register a society</button>
-      </div>
+    <main className="mx-auto w-full max-w-md p-5 pt-8">
       {tab === "join" ? (
-        <form onSubmit={join} className="card space-y-3">
-          <select className="input" required value={assoc} onChange={(e) => pickAssoc(e.target.value)}>
-            <option value="">Select society</option>
-            {assocs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <select className="input" required value={flat} onChange={(e) => setFlat(e.target.value)} disabled={!assoc}>
-            <option value="">Select flat</option>
-            {flats.map((f) => <option key={f.id} value={f.id}>{f.flat_number}</option>)}
-          </select>
-          <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="OWNER">Owner</option>
-            <option value="TENANT">Tenant</option>
-          </select>
-          <button className="btn w-full">Request access</button>
-          <p className="text-xs text-muted">An admin must approve you before you can see society data.</p>
-        </form>
+        <>
+          <p className="text-xs text-muted">Step 2 of 2</p>
+          <div className="my-2 flex gap-1"><div className="bar flex-1"><i style={{ width: "100%" }} /></div><div className="bar flex-1"><i style={{ width: "100%" }} /></div></div>
+          <h1 className="text-2xl font-semibold">Find your home</h1>
+          <form onSubmit={join} className="mt-4">
+            <label className="label">Society</label>
+            <div className="space-y-2">
+              {assocs.length === 0 && <p className="card text-sm text-muted">No societies yet. Register yours below.</p>}
+              {assocs.map((a) => (
+                <button type="button" key={a.id} onClick={() => pickAssoc(a.id)}
+                  className={`card flex w-full items-center gap-3 !p-3 text-left ${assoc === a.id ? "!border-primary !bg-soft" : ""}`}>
+                  <Building size={20} className="text-primary" />
+                  <span className="flex-1 font-medium">{a.name}</span>
+                  {assoc === a.id && <CircleCheck size={18} className="text-primary" />}
+                </button>
+              ))}
+            </div>
+            {assoc && (
+              <>
+                <label className="label">Your flat</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {flats.map((f) => (
+                    <button type="button" key={f.id} onClick={() => setFlat(f.id)} className={`pick ${flat === f.id ? "on" : ""}`}>{f.flat_number}</button>
+                  ))}
+                </div>
+                {flats.length === 0 && <p className="text-sm text-muted">The admin hasn&apos;t added flats yet.</p>}
+              </>
+            )}
+            <label className="label">You are</label>
+            <div className="flex rounded-xl bg-slate-200 p-1">
+              {(["OWNER", "TENANT"] as const).map((t) => (
+                <button type="button" key={t} onClick={() => setType(t)}
+                  className={`flex-1 rounded-lg py-2 text-sm ${type === t ? "bg-white font-medium shadow-sm" : "text-muted"}`}>
+                  {t === "OWNER" ? "Owner" : "Tenant"}
+                </button>
+              ))}
+            </div>
+            {msg && <p className="mt-3 text-sm text-danger">{msg}</p>}
+            <button className="btn mt-5 w-full">Request access</button>
+            <p className="mt-2 text-center text-xs text-muted">An admin will approve you before you can see anything.</p>
+          </form>
+          <button className="mt-6 w-full text-center text-sm text-primary" onClick={() => { setTab("create"); setMsg(null); }}>
+            Setting up a new society? Register it
+          </button>
+        </>
       ) : (
-        <form onSubmit={create} className="card space-y-3">
-          <input className="input" placeholder="Society name" required value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="input" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <button className="btn w-full">Create and become admin</button>
-        </form>
+        <>
+          <h1 className="text-2xl font-semibold">Register your society</h1>
+          <p className="text-muted">You&apos;ll become its admin.</p>
+          <form onSubmit={create} className="mt-4">
+            <label className="label">Society name</label>
+            <input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Lakeview Residency" />
+            <label className="label">Address</label>
+            <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Whitefield, Bengaluru" />
+            {msg && <p className="mt-3 text-sm text-danger">{msg}</p>}
+            <button className="btn mt-5 w-full">Create society</button>
+          </form>
+          <button className="mt-6 w-full text-center text-sm text-primary" onClick={() => { setTab("join"); setMsg(null); }}>
+            Back to joining a flat
+          </button>
+        </>
       )}
-      {msg && <p className="text-sm text-danger">{msg}</p>}
     </main>
   );
 }
