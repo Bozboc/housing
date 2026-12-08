@@ -43,7 +43,7 @@ Rule for development: **a feature is not done until its scenarios are added here
 npm run test:e2e
 ```
 Builds the app, starts it on port 3100 and runs every scenario above against the Supabase project in `.env.local`.
-Each run leaves a `ZZ E2E <timestamp>` society and `e2e-*@example.com` users behind in that database.
+After the run, `scripts/cleanup-e2e.mjs` deletes only societies named `ZZ E2E ...` and users `e2e-*@example.com` (needs `DATABASE_URL` in `.env.local`).
 
 ## Last result
 27 of 27 scenarios pass. Bugs the suite found and that were fixed:

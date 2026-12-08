@@ -7,6 +7,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   workers: 1,
+  globalTeardown: "./e2e/teardown.ts",
   fullyParallel: false,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { baseURL: base, trace: "retain-on-failure", screenshot: "only-on-failure", viewport: { width: 1280, height: 800 } },
