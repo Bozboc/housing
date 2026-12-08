@@ -33,7 +33,7 @@ export default function Approvals() {
     if (!active) return;
     const { data } = await supabase()
       .from("memberships")
-      .select("id,role,resident_type,status,created_at,profiles(full_name,email,phone),flats(flat_number)")
+      .select("id,role,resident_type,status,created_at,profiles!memberships_user_id_fkey(full_name,email,phone),flats(flat_number)")
       .eq("association_id", active.association_id)
       .order("created_at", { ascending: false });
     setRows((data ?? []) as unknown as Row[]);

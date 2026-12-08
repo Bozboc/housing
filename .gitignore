@@ -49,3 +49,7 @@ supabase/.temp
 
 .vercel
 .env*
+
+# tests
+/test-results/
+/playwright-report/

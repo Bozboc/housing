@@ -37,7 +37,10 @@ export default function Dashboard() {
         {pending.length ? (
           <p className="text-sm text-muted">Your request for flat {pending.map((p) => p.flats?.flat_number).join(", ")} is with the society admin. You&apos;ll see your dashboard as soon as it&apos;s approved.</p>
         ) : (
-          <Link className="btn" href="/onboarding">Join a flat or register a society</Link>
+          <>
+            <p className="text-sm text-muted">Joining a society? Open the invite link your admin sent you.</p>
+            <Link className="btn" href="/onboarding">Register a society</Link>
+          </>
         )}
       </div>
     );

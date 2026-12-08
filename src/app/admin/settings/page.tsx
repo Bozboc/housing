@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
@@ -14,12 +14,16 @@ export default function Settings() {
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", address: "", currency: "INR" });
+  const loadedFor = useRef<string | null>(null); // fill the form once; a late duplicate response must not overwrite typing
 
   useEffect(() => {
     if (!active) return;
     supabase().from("associations").select("name,address,currency").eq("id", active.association_id).single()
       .then(({ data }: { data: { name: string; address: string | null; currency: string } | null }) => {
-        if (data) setForm({ name: data.name, address: data.address ?? "", currency: data.currency });
+        if (data && loadedFor.current !== active.association_id) {
+          loadedFor.current = active.association_id;
+          setForm({ name: data.name, address: data.address ?? "", currency: data.currency });
+        }
       });
   }, [active]);
 

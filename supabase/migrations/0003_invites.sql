@@ -94,3 +94,6 @@ revoke execute on function request_flat_access, list_associations, list_flats fr
 revoke all on function create_invite, get_invite, accept_invite from public;
 grant execute on function create_invite, accept_invite to authenticated;
 grant execute on function get_invite to anon, authenticated;
+
+-- make the API pick up the new functions immediately
+notify pgrst, 'reload schema';

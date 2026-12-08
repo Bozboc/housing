@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "./supabase";
 
@@ -55,21 +55,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
-  if (!state) return <div className="p-8 text-center text-muted">Loading…</div>;
+  // Memoised so consumers' effects don't re-run (and wipe in-progress form input) on every render.
+  const value = useMemo<Ctx | null>(() => {
+    if (!state) return null;
+    const activeList = state.memberships.filter((m) => m.status === "ACTIVE");
+    const active = [...activeList].sort((a, b) => rank[b.role] - rank[a.role])[0] ?? null;
+    const sameAssoc = activeList.filter((m) => m.association_id === active?.association_id);
+    return {
+      userId: state.userId,
+      fullName: state.fullName,
+      email: state.email,
+      memberships: state.memberships,
+      active,
+      isAdmin: sameAssoc.some((m) => m.role === "ADMIN"),
+      isStaff: sameAssoc.some((m) => m.role === "ADMIN" || m.role === "CARETAKER"),
+      myFlatIds: sameAssoc.map((m) => m.flat_id).filter((x): x is string => !!x),
+      refresh,
+    };
+  }, [state, refresh]);
 
-  const activeList = state.memberships.filter((m) => m.status === "ACTIVE");
-  const active = [...activeList].sort((a, b) => rank[b.role] - rank[a.role])[0] ?? null;
-  const sameAssoc = activeList.filter((m) => m.association_id === active?.association_id);
-  const value: Ctx = {
-    userId: state.userId,
-    fullName: state.fullName,
-    email: state.email,
-    memberships: state.memberships,
-    active,
-    isAdmin: sameAssoc.some((m) => m.role === "ADMIN"),
-    isStaff: sameAssoc.some((m) => m.role === "ADMIN" || m.role === "CARETAKER"),
-    myFlatIds: sameAssoc.map((m) => m.flat_id).filter((x): x is string => !!x),
-    refresh,
-  };
+  if (!value) return <div className="p-8 text-center text-muted">Loading…</div>;
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
